@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
 <meta name="theme-color" content="#101820">
-<title>FORMULA CAR RACING</title>
+<title>FORMULA CAR RACING · FUJI FAST</title>
 <style>
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent;user-select:none;-webkit-user-select:none}
 html,body{margin:0;width:100%;height:100%;overflow:hidden;background:#05070b;touch-action:none;font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif}
@@ -30,6 +30,11 @@ canvas{position:absolute;inset:0;width:100%;height:100%;display:block}
 .hudCard{border-radius:7px;background:linear-gradient(180deg,#1c252eea,#0b1016ed);border-color:#8d9baa55;box-shadow:0 4px 12px #0008}.hudLabel{font-size:10px;color:#aeb9c5}.hudValue{font-variant-numeric:tabular-nums}.hudValue.distance{font-size:clamp(13px,4.5vw,20px);white-space:nowrap}.hudValue small{font-size:9px;margin-left:2px;color:#b4becb}.progress{height:6px;border-radius:3px}.progress>i{background:linear-gradient(90deg,#f2f4f7,#fd3d63);box-shadow:none}.speedMeter{width:66px;border-radius:8px;top:calc(env(safe-area-inset-top) + 95px);font-variant-numeric:tabular-nums}.speedMeter .n{color:#fff}.speedMeter .condition{margin-top:7px;font-size:9px;color:#b4becb}.speedMeter .condition strong{display:block;margin-top:2px;color:#8cf0ae;font-size:14px}.startCard,.resultCard{max-height:calc(100dvh - 24px);overflow:auto;touch-action:pan-y}.heroCar{width:100%;height:174px}.startCard{padding:16px}.overtakeRule{font-size:11px;line-height:1.4;padding:8px}.how{font-size:11px}.controls button{height:64px;border-radius:12px}.notice{font-size:12px;max-width:95vw;white-space:normal;text-align:center}.startBtn,.retryBtn{height:52px}.distanceLegend{font-size:10px;color:#a9b4c0}.resultCard p{line-height:1.8;white-space:pre-line}
 @media(max-height:740px){.heroCar{height:106px}.logo{font-size:26px}.startCard{padding:12px}.sub{margin:5px 0}.difficulty{margin:6px 0;padding:6px 9px}.difficulty select{height:34px}.highScore{padding:5px 8px;margin:0 0 5px}.overtakeRule{margin:6px 0;padding:6px}.how{margin-top:6px}.controls button{height:58px}.speedMeter{top:calc(env(safe-area-inset-top) + 82px)}}
 @media(orientation:landscape) and (max-height:540px){.heroCar{display:none}.startCard{max-width:550px}.logo br{display:none}.logo{font-size:24px}.start,.result{padding:8px}.overtakeRule{font-size:10px}.controls{left:22%;right:22%}.controls button{height:45px}}
+/* FAST: avoid expensive live blur over the animated canvas. */
+.hudCard,.speedMeter,.controls button,.startCard,.resultCard{-webkit-backdrop-filter:none;backdrop-filter:none}
+.hudCard,.speedMeter,.controls button{background-color:#101821;box-shadow:0 3px 7px #0006}
+#boost{box-shadow:0 3px 8px #0007}.speedMeter.draft{box-shadow:0 0 5px #42d9ff88}
+.heroCar{filter:none}.progress>i{transform-origin:left center;will-change:transform}
 </style>
 </head>
 <body>
@@ -57,7 +62,7 @@ canvas{position:absolute;inset:0;width:100%;height:100%;display:block}
 <div id="start" class="start">
  <div class="startCard">
   <div class="logo"><span>FORMULA CAR</span><br>RACING</div>
-  <div class="sub">FUJI DISTANCE EDITION · 4.563 KM</div>
+  <div class="sub">FUJI FAST EDITION · 4.563 KM</div>
   <canvas id="hero" class="heroCar"></canvas>
   <div class="difficulty">
    <label for="levelSelect">難易度</label>
@@ -74,10 +79,12 @@ canvas{position:absolute;inset:0;width:100%;height:100%;display:block}
 </div>
 <script>
 (()=>{
-const c=document.getElementById('game'),x=c.getContext('2d'),app=document.getElementById('app');
+const c=document.getElementById('game'),app=document.getElementById('app');let x=c.getContext('2d',{alpha:false});
 const hero=document.getElementById('hero'),hx=hero.getContext('2d');
 const rankEl=document.getElementById('rank'),timeEl=document.getElementById('time'),scoreEl=document.getElementById('score'),energyEl=document.getElementById('energy'),bar=document.getElementById('bar'),notice=document.getElementById('notice'),speedValue=document.getElementById('speedValue'),speedMeter=document.getElementById('speedMeter');
 const levelSelect=document.getElementById('levelSelect'),unlockNote=document.getElementById('unlockNote'),highScoreEl=document.getElementById('highScore'),countdownEl=document.getElementById('countdown'),countText=document.getElementById('countText'),signalLights=[...document.querySelectorAll('.light')];
+let trackCache=null, spriteCache=new Map(), qualityScale=1.25, accumulator=0, lastDraw=0, frameAverage=16.67, qualityCheck=0, lastHud=-100, displayedDraft=false;
+const STEP=1/60;
 let W=390,H=844,dpr=1,running=false,last=0,t=0,score=0,boost=0,boostCooldown=0,shake=0,crashFlash=0,nextTruck=10,truck=null,roadScroll=0,sceneryScroll=0,nextBox=3,itemBoxes=[],braking=false,curveStrength=0,curveTarget=0,curveDir=0,curveSafeSpeed=230,curvePenaltyClock=0;
 let difficulty=1,unlocked=Math.max(1,Math.min(20,Number(localStorage.getItem('formulaUnlocked')||1))),highScore=Math.max(0,Number(localStorage.getItem('formulaHighScore')||0));
 highScoreEl.textContent=Math.floor(highScore).toLocaleString('ja-JP');
@@ -113,7 +120,8 @@ for(let lv=1;lv<=20;lv++){
   trafficSpeed:[118+lv*.7,136+lv*1.0]
  };
 }
-function resize(){dpr=Math.min(2,devicePixelRatio||1);W=app.clientWidth;H=app.clientHeight;c.width=W*dpr;c.height=H*dpr;x.setTransform(dpr,0,0,dpr,0,0);hero.width=330*dpr;hero.height=190*dpr;hx.setTransform(dpr,0,0,dpr,0,0);drawHero();player.y=Math.max(H*.56,H-170);if(rivals.length){activeCars().forEach(syncCar);draw()}}
+function configureCanvas(){dpr=Math.min(qualityScale,devicePixelRatio||1);c.width=Math.max(1,Math.round(W*dpr));c.height=Math.max(1,Math.round(H*dpr));x.setTransform(c.width/W,0,0,c.height/H,0,0);trackCache=null;}
+function resize(){W=Math.max(1,app.clientWidth);H=Math.max(1,app.clientHeight);configureCanvas();const hdpr=Math.min(1.5,devicePixelRatio||1);hero.width=Math.round(330*hdpr);hero.height=Math.round(190*hdpr);hx.setTransform(hdpr,0,0,hdpr,0,0);drawHero();player.y=Math.max(H*.56,H-170);if(rivals.length){activeCars().forEach(syncCar);draw()}}
 addEventListener('resize',resize);resize();
 function roadGeom(y){const topY=88,bottomY=H,tt=Math.max(0,Math.min(1,(y-topY)/(bottomY-topY))),e=tt*tt*(3-2*tt);return{cx:W/2,w:W*(.42+e*.48),p:e,topY}}
 function laneX(l,y=H*.6){const g=roadGeom(y);return g.cx-g.w/2+(l+.5)*(g.w/lanes)}
@@ -121,9 +129,20 @@ function updateDifficultyUI(){levelSelect.innerHTML='';for(let lv=1;lv<=20;lv++)
 levelSelect.addEventListener('change',()=>{const lv=+levelSelect.value;if(lv<=unlocked){difficulty=lv;updateDifficultyUI()}});updateDifficultyUI();
 function makeRival(i){const cfg=settings[difficulty];const startRanks=[1,2,3];const rank=startRanks[i];const lane=[1,3,0][i]??i%lanes;const speed=cfg.rivalSpeedBase+(4-rank)*1.15+(i%3)*.45;const palette=['#e7bd22','#2c9cf0','#2ec27e'];return{type:'rival',lane,visualLane:lane,y:H*(.28+i*.09),progress:(4-rank)*72,prevProgress:(4-rank)*72,speed,baseSpeed:speed,boostTime:0,boostCooldown:0,shield:0,itemSpeed:0,giant:0,color:palette[i],w:44*CAR_SCALE,h:88*CAR_SCALE,id:"R"+i,durability:100,finishAt:null,ace:i===0,attacker:true,attackClock:4+i*.9+Math.random()*2.5,draftHold:0,draftPower:0}}
 function makeTraffic(i){const cfg=settings[difficulty];return{type:'traffic',lane:i%lanes,visualLane:i%lanes,y:-120-i*105,progress:player.progress+(390+i*190),prevProgress:player.progress+(390+i*190),speed:cfg.trafficSpeed[0]+Math.random()*(cfg.trafficSpeed[1]-cfg.trafficSpeed[0]),baseSpeed:0,boostTime:0,boostCooldown:0,shield:0,itemSpeed:0,giant:0,color:['#6b7280','#9ca3af','#7c3aed','#ef4444','#0ea5e9'][i%5],w:38*CAR_SCALE,h:76*CAR_SCALE,id:"T"+i,durability:100,lap:true,draftHold:0,draftPower:0}}
-function reset(){t=0;score=0;boost=0;boostCooldown=0;shake=0;crashFlash=0;nextTruck=10;truck=null;roadScroll=0;sceneryScroll=0;nextBox=3;itemBoxes=[];braking=false;curveStrength=0;curveTarget=0;curveDir=0;curvePenaltyClock=0;player.lane=1;player.visualLane=1;player.progress=0;player.prevProgress=0;player.speed=164;player.finishAt=null;player.durability=100;contactTimes.clear();speedValue.textContent="0";player.stun=0;player.shield=0;player.itemSpeed=0;player.giant=0;player.crashSpin=0;player.draftHold=0;player.draftPower=0;rivals=Array.from({length:3},(_,i)=>makeRival(i));traffic=Array.from({length:Math.max(2,Math.floor(settings[difficulty].traffic*.45))},(_,i)=>makeTraffic(i));activeCars().forEach(syncCar);updateHud()}
+function reset(){t=0;lastHud=-100;displayedDraft=false;accumulator=0;score=0;boost=0;boostCooldown=0;shake=0;crashFlash=0;nextTruck=10;truck=null;roadScroll=0;sceneryScroll=0;nextBox=3;itemBoxes=[];braking=false;curveStrength=0;curveTarget=0;curveDir=0;curvePenaltyClock=0;player.lane=1;player.visualLane=1;player.progress=0;player.prevProgress=0;player.speed=164;player.finishAt=null;player.durability=100;contactTimes.clear();speedValue.textContent="0";player.stun=0;player.shield=0;player.itemSpeed=0;player.giant=0;player.crashSpin=0;player.draftHold=0;player.draftPower=0;rivals=Array.from({length:3},(_,i)=>makeRival(i));traffic=Array.from({length:Math.max(2,Math.floor(settings[difficulty].traffic*.45))},(_,i)=>makeTraffic(i));activeCars().forEach(syncCar);updateHud(true);setText(speedValue,0)}
 function contenders(){return[player,...rivals]}
-function updateHud(){const vals=standings();player.rank=vals.indexOf(player)+1;rankEl.textContent=player.rank+'位/4';timeEl.innerHTML=remainingMeters().toLocaleString("ja-JP")+"<small>m</small>";conditionValue.textContent=player.durability+"%";conditionValue.style.color=player.durability<=30?"#ff6372":player.durability<=60?"#f7ca65":"#8cf0ae";scoreEl.textContent=Math.floor(score);const b=document.getElementById('boost');if(boost>0){energyEl.textContent=Math.ceil(boost)+'秒';b.textContent='⚡ モード中 '+Math.ceil(boost);b.classList.remove('cooldown')}else if(boostCooldown>0){energyEl.textContent=Math.ceil(boostCooldown)+'秒';b.textContent='再使用 '+Math.ceil(boostCooldown);b.classList.add('cooldown')}else{energyEl.textContent='READY';b.textContent='⚡ オーバーテイクモード';b.classList.remove('cooldown')}bar.style.width=(remainingMeters()/COURSE_METERS*100)+'%'}
+const boostButton=document.getElementById('boost');
+function setText(el,v){v=String(v);if(el.textContent!==v)el.textContent=v;}
+function updateHud(force=false){
+ if(!force&&t-lastHud<.10)return;lastHud=t;
+ const vals=standings();player.rank=vals.indexOf(player)+1;setText(rankEl,player.rank+'位/4');
+ const distance=remainingMeters().toLocaleString('ja-JP');if(timeEl.dataset.distance!==distance){timeEl.dataset.distance=distance;timeEl.innerHTML=distance+'<small>m</small>';}
+ setText(conditionValue,player.durability+'%');conditionValue.style.color=player.durability<=30?'#ff6372':player.durability<=60?'#f7ca65':'#8cf0ae';setText(scoreEl,Math.floor(score));setText(speedValue,Math.round(player.speed*KMH_PER_UNIT));speedMeter.classList.toggle('draft',displayedDraft);
+ const active=boost>0,cooling=!active&&boostCooldown>0;
+ setText(energyEl,active?Math.ceil(boost)+'秒':cooling?Math.ceil(boostCooldown)+'秒':'READY');
+ setText(boostButton,active?'⚡ モード中 '+Math.ceil(boost):cooling?'再使用 '+Math.ceil(boostCooldown):'⚡ オーバーテイクモード');boostButton.classList.toggle('cooldown',cooling);
+ bar.style.width='100%';bar.style.transform='scaleX('+Math.max(0,Math.min(1,remainingMeters()/COURSE_METERS))+')';
+}
 function show(s){notice.textContent=s;notice.classList.add('show');clearTimeout(show.tm);show.tm=setTimeout(()=>notice.classList.remove('show'),1100)}
 function sleep(ms){return new Promise(r=>setTimeout(r,ms))}
 async function start(){
@@ -140,7 +159,7 @@ async function start(){
  if(navigator.vibrate)navigator.vibrate([40,30,80]);
  await sleep(650);
  countdownEl.classList.add('hidden');countText.textContent='';countText.className='countText';
- running=true;last=performance.now();requestAnimationFrame(loop)
+ running=true;last=performance.now();lastDraw=0;accumulator=0;frameAverage=16.67;qualityCheck=0;requestAnimationFrame(loop)
 }
 function finish(){running=false;const finalScore=Math.floor(score);let newRecord=false;if(finalScore>highScore){highScore=finalScore;localStorage.setItem('formulaHighScore',String(highScore));highScoreEl.textContent=highScore.toLocaleString('ja-JP');newRecord=true}if(player.rank===1&&difficulty===unlocked&&unlocked<20){unlocked++;localStorage.setItem('formulaUnlocked',String(unlocked));show('LEVEL '+unlocked+' 解放！')}updateDifficultyUI();document.getElementById('resultTitle').textContent=newRecord?'🏆 NEW RECORD!':(player.rank===1?'優勝！':'FINISH');document.getElementById('resultText').textContent=`LEVEL ${difficulty}　最終順位 ${player.rank}位 / 4台\n走行距離 4,563m　記録 ${(player.finishAt??t).toFixed(2)}秒\n耐久 ${player.durability}%　スコア ${finalScore.toLocaleString('ja-JP')}\n最高 ${Math.floor(highScore).toLocaleString('ja-JP')}`;document.getElementById('result').classList.remove('hidden')}
 function progressCollisionGap(a,b,margin=3){
@@ -269,7 +288,7 @@ function update(dt){
  [player,...allNPC].forEach(car=>car.prevProgress=car.progress);
  const draft=draftingBonus(player,[player,...allNPC],dt);
  let ps=((player.stun?60:164)+(boost?86:0)+(player.itemSpeed?58:0)+(player.giant?28:0)+draft)*healthFactor(player);player.speed=Math.max(0,ps);player.progress+=player.speed*dt;score+=player.speed*dt*.22;
- speedValue.textContent=Math.round(player.speed*KMH_PER_UNIT);speedMeter.classList.toggle('draft',draft>0);
+ displayedDraft=draft>0;
  rivals.forEach((n,i)=>{
    if(n.finishAt!=null)return;
    n.boostTime=Math.max(0,n.boostTime-dt);n.boostCooldown=Math.max(0,n.boostCooldown-dt);n.shield=Math.max(0,n.shield-dt);n.itemSpeed=Math.max(0,n.itemSpeed-dt);n.giant=Math.max(0,n.giant-dt);
@@ -329,7 +348,7 @@ function update(dt){
  itemBoxes=itemBoxes.filter(b=>{for(const car of collectors){const direct=car.lane===b.lane&&Math.abs(car.progress-b.progress)<42;if(direct){grantItem(car,car===player);if(car===player)score+=100;return false}}return b.y<H+120&&b.progress<FINISH_PROGRESS+20});
  nextTruck-=dt;if(nextTruck<0&&!truck){spawnTruck();nextTruck=15+Math.random()*8}if(truck){truck.y+=(320+(boost?70:0))*dt;truck.angle+=truck.spin*dt;truck.x=laneX(truck.lane,truck.y);if(hit(player,truck)){if(player.giant>0){score+=300;shake=15;show('💥 巨大化で暴走トラックを撃破！')}else if(player.shield>0){player.shield=0;show('🛡 シールドで防御！')}else{damage(player);player.stun=3.2;player.progress-=125;player.crashSpin=1.15;crashFlash=.5;boost=0;boostCooldown=Math.max(boostCooldown,24);player.itemSpeed=0;score=Math.max(0,score-400);shake=24;show('💥 大クラッシュ！順位後退')}truck.y=H+300}allNPC.forEach(n=>{if(hit(n,truck)){if(n.giant>0){n.progress+=20}else if(n.shield>0)n.shield=0;else{damage(n);n.progress-=105;n.boostTime=0;n.boostCooldown=Math.max(n.boostCooldown||0,12)}truck.y=H+300}});if(truck.y>H+260)truck=null}
  const cars=[player,...allNPC];for(let i=0;i<cars.length;i++)for(let j=i+1;j<cars.length;j++){const a=cars[i],b=cars[j];const lateral=Math.abs(a.x-b.x);if(lateral>((a.w+b.w)*.44))continue;const giantHit=Math.abs(a.progress-b.progress)<((a.h+b.h)*.48);if(giantHit&&(a.giant>0||b.giant>0)){if(a.giant>0&&b.giant<=0)knockAway(a,b);else if(b.giant>0&&a.giant<=0)knockAway(b,a);continue}if(Math.abs(a.progress-b.progress)<progressCollisionGap(a,b,4)){contactDamage(a,b);const lead=a.progress>=b.progress?a:b,trail=lead===a?b:a;trail.progress=lead.progress-progressCollisionGap(a,b,4);trail.speed=Math.min(trail.speed||0,(lead.speed||0)-1.5);if(trail===player&&player.shield<=0){player.stun=Math.max(player.stun,.12);score=Math.max(0,score-3)}}}
- player.progress=Math.max(0,player.progress);player.speed=dt>0?Math.max(0,(player.progress-player.prevProgress)/dt):player.speed;speedValue.textContent=Math.round(player.speed*KMH_PER_UNIT);activeCars().forEach(syncCar);recordFinishes();player.crashSpin=Math.max(0,player.crashSpin-dt);crashFlash=Math.max(0,crashFlash-dt);shake*=.88;updateHud();if(player.finishAt!=null)finish()
+ player.progress=Math.max(0,player.progress);player.speed=dt>0?Math.max(0,(player.progress-player.prevProgress)/dt):player.speed;activeCars().forEach(syncCar);recordFinishes();player.crashSpin=Math.max(0,player.crashSpin-dt);crashFlash=Math.max(0,crashFlash-dt);shake*=.88;if(player.finishAt!=null){updateHud(true);finish()}
 }
 function roundedRect(ctx,x0,y0,w,h,r){ctx.beginPath();ctx.roundRect(x0,y0,w,h,r)}
 
@@ -339,9 +358,11 @@ function makeTexture(grass=false){const a=document.createElement('canvas');a.wid
 const asphaltTile=makeTexture(false),grassTile=makeTexture(true);
 function fillBand(y0,y1,l,r,color){const a=roadGeom(y0),b=roadGeom(y1);x.fillStyle=color;x.beginPath();x.moveTo(a.cx+a.w*l,y0);x.lineTo(a.cx+a.w*r,y0);x.lineTo(b.cx+b.w*r,y1);x.lineTo(b.cx+b.w*l,y1);x.closePath();x.fill();}
 function lineAlong(fraction,offset,color,width){x.beginPath();const top=88;for(let y=top;y<=H+16;y+=12){const g=roadGeom(y),xx=g.cx+g.w*fraction+offset*(.45+.55*g.p);if(y===top)x.moveTo(xx,y);else x.lineTo(xx,y)}x.strokeStyle=color;x.lineWidth=width;x.stroke();}
-function drawScenery(){
+function drawBackground(){
  const topY=88;const g=x.createLinearGradient(0,0,0,H);g.addColorStop(0,'#93acb8');g.addColorStop(.13,'#668859');g.addColorStop(.45,'#426b37');g.addColorStop(1,'#254524');x.fillStyle=g;x.fillRect(0,0,W,H);
- x.save();x.globalAlpha=.48;x.fillStyle=x.createPattern(grassTile,'repeat');x.translate(0,(sceneryScroll%128)-128);x.fillRect(0,0,W,H+128);x.restore();
+ x.save();x.globalAlpha=.48;x.fillStyle=x.createPattern(grassTile,'repeat');x.fillRect(0,0,W,H);x.restore();
+}
+function drawScenery(){const topY=88;
  // Grandstand, grass, service structures and continuous circuit barriers.
  for(let side of [-1,1]){for(let i=0;i<8;i++){const y=topY+((i*150+sceneryScroll)%1200)-95;if(y>H+50||y<topY-40)continue;const rg=roadGeom(y),p=rg.p,edge=rg.cx+side*rg.w/2;const s=.40+.62*p;x.save();x.translate(edge+side*(23+12*p),y);x.scale(s,s);const sx=side<0?-72:0;
  if(i%4===0){x.fillStyle='#20272d';x.fillRect(sx,-26,72,52);x.fillStyle='#a3b1b7';x.fillRect(sx,-26,72,8);for(let j=0;j<5;j++){x.fillStyle=j%2?'#8c969a':'#626e74';x.fillRect(sx+5,-14+j*7,62,4);}}
@@ -349,22 +370,28 @@ function drawScenery(){
  else {for(let k=0;k<3;k++){x.fillStyle='#173a23';x.beginPath();x.ellipse(side*(15+k*13),k*9-8,10,13,0,0,Math.PI*2);x.fill();x.fillStyle='#355c31';x.beginPath();x.ellipse(side*(13+k*13),k*9-11,7,9,0,0,Math.PI*2);x.fill();}}
  x.restore();}}
 }
-function roadPerspective(){
- const top=88;drawScenery();
+function drawTrackBase(){
+ const top=88;drawBackground();
  const roadPath=extra=>{x.beginPath();for(let y=top;y<=H+12;y+=12){const g=roadGeom(y);const xx=g.cx-g.w/2-extra*(.4+.6*g.p);if(y===top)x.moveTo(xx,y);else x.lineTo(xx,y)}for(let y=H+12;y>=top;y-=12){const g=roadGeom(y);x.lineTo(g.cx+g.w/2+extra*(.4+.6*g.p),y)}x.closePath();};
  roadPath(13);x.fillStyle='#555a57';x.fill();
  roadPath(0);const asphalt=x.createLinearGradient(0,top,0,H);asphalt.addColorStop(0,'#666c70');asphalt.addColorStop(.35,'#41464a');asphalt.addColorStop(1,'#33373a');x.fillStyle=asphalt;x.fill();
- x.save();roadPath(0);x.clip();x.fillStyle=x.createPattern(asphaltTile,'repeat');x.translate(0,(roadScroll%128)-128);x.fillRect(0,0,W,H+128);x.restore();
+ x.save();roadPath(0);x.clip();x.fillStyle=x.createPattern(asphaltTile,'repeat');x.fillRect(0,0,W,H);x.restore();
  // Rubber deposits, subtle dashed racing guides and red/white kerbs.
  for(let j=0;j<4;j++){const f=(j-1.5)*.25;lineAlong(f-.045,0,'rgba(12,15,17,.19)',3.0);lineAlong(f+.045,0,'rgba(12,15,17,.16)',3.0);}
+ for(let side of [-1,1]){lineAlong(side*.5,0,'#e9e7dc',1.8);lineAlong(side*.5,side*17,'#242a2e',5);lineAlong(side*.5,side*17,'#abb1b3',2.4);lineAlong(side*.5,side*21,'#7a8080',1.1);}
+}
+function roadPerspective(){
+ const top=88;
+ if(!trackCache){const a=document.createElement('canvas');a.width=c.width;a.height=c.height;const old=x;x=a.getContext('2d',{alpha:false});x.setTransform(a.width/W,0,0,a.height/H,0,0);try{drawTrackBase();}finally{x=old;}trackCache=a;}
+ x.drawImage(trackCache,0,0,W,H);drawScenery();
  for(let side of [-1,1]){for(let y=top-48+(roadScroll%48);y<H;y+=48){const yy=Math.max(top,y),end=Math.min(H,y+24);if(end<=yy)continue;const l=side<0?-.5:-.5;const a=roadGeom(yy),b=roadGeom(end);x.fillStyle='#d9d9d3';x.beginPath();x.moveTo(a.cx+side*a.w/2,yy);x.lineTo(a.cx+side*(a.w/2+5+8*a.p),yy);x.lineTo(b.cx+side*(b.w/2+5+8*b.p),end);x.lineTo(b.cx+side*b.w/2,end);x.closePath();x.fill();const e=Math.min(H,y+48);if(e>end){const c=roadGeom(end),d=roadGeom(e);x.fillStyle='#a93638';x.beginPath();x.moveTo(c.cx+side*c.w/2,end);x.lineTo(c.cx+side*(c.w/2+5+8*c.p),end);x.lineTo(d.cx+side*(d.w/2+5+8*d.p),e);x.lineTo(d.cx+side*d.w/2,e);x.closePath();x.fill();}}
- lineAlong(side*.5,0,'#e9e7dc',1.8);lineAlong(side*.5,side*17,'#242a2e',5);lineAlong(side*.5,side*17,'#abb1b3',2.4);lineAlong(side*.5,side*21,'#7a8080',1.1);}
+ }
  for(let l=1;l<lanes;l++)for(let y=top+(roadScroll%108)-108;y<H;y+=108){const a=Math.max(top,y),b=Math.min(H,y+28+18*roadGeom(a).p);if(b<=a)continue;const ga=roadGeom(a),gb=roadGeom(b);x.strokeStyle='rgba(232,236,233,.28)';x.lineWidth=1+1.4*ga.p;x.beginPath();x.moveTo(ga.cx+ga.w*(l/lanes-.5),a);x.lineTo(gb.cx+gb.w*(l/lanes-.5),b);x.stroke();}
  // Physical finish marker, reached exactly at 4,563 metres.
  const finishY=screenY(FINISH_PROGRESS);if(finishY>top-15&&finishY<H+15){const g=roadGeom(finishY);for(let row=0;row<2;row++)for(let col=0;col<16;col++){x.fillStyle=(row+col)%2?'#17191a':'#f5f3e9';x.fillRect(g.cx-g.w/2+col*g.w/16,finishY-8+row*8,g.w/16+1,8);}}
 }
 
-function drawFormula(ctx,cx,cy,w,h,color,isPlayer=false,ang=0,rank=0,showRank=true,durability=100){
+function renderFormulaBody(ctx,cx,cy,w,h,color,isPlayer=false,ang=0,rank=0){
  if(!Number.isFinite(cx)||!Number.isFinite(cy))return;
  ctx.save();ctx.translate(cx,cy);ctx.rotate(ang);ctx.scale(w/100,h/200);
  const bodyColor=isPlayer?'#dce1e5':color,accent=isPlayer?'#c8293c':color;
@@ -392,14 +419,21 @@ function drawFormula(ctx,cx,cy,w,h,color,isPlayer=false,ang=0,rank=0,showRank=tr
  ctx.strokeStyle='rgba(255,255,255,.36)';ctx.lineWidth=1.3;ctx.beginPath();ctx.moveTo(-7,-66);ctx.lineTo(-14,-29);ctx.moveTo(7,-66);ctx.lineTo(14,-29);ctx.stroke();
  ctx.fillStyle='#fff';ctx.font='bold 13px sans-serif';ctx.textAlign='center';ctx.textBaseline='middle';ctx.fillText(isPlayer?'01':String(rank||'•').padStart(2,'0'),0,-48);
  ctx.restore();
+}
+function drawFormula(ctx,cx,cy,w,h,color,isPlayer=false,ang=0,rank=0,showRank=true,durability=100){
+ if(!Number.isFinite(cx)||!Number.isFinite(cy))return;
+ const key=(isPlayer?'P':color)+':'+(isPlayer?1:rank);
+ let sprite=spriteCache.get(key);
+ if(!sprite){sprite=document.createElement('canvas');sprite.width=128;sprite.height=256;const k=sprite.getContext('2d');renderFormulaBody(k,64,128,100,200,color,isPlayer,0,rank);spriteCache.set(key,sprite);}
+ ctx.save();ctx.translate(cx,cy);if(ang)ctx.rotate(ang);ctx.drawImage(sprite,-w*.64,-h*.64,w*1.28,h*1.28);ctx.restore();
  // Screen-space rank and condition stay legible despite smaller vehicles.
  if(showRank||durability!=null){ctx.save();ctx.textAlign='center';ctx.textBaseline='middle';const labelY=cy-h*.5-13;const labelW=Math.max(32,w*.92);const hp=Math.max(0,Math.min(100,durability));if(showRank){ctx.fillStyle='#111a22e8';roundedRect(ctx,cx-labelW/2,labelY-12,labelW,16,3);ctx.fill();ctx.fillStyle=isPlayer?'#fff':'#e6e9ed';ctx.font='bold 10px sans-serif';ctx.fillText((isPlayer?'YOU · ':'P')+rank,cx,labelY-4);}ctx.fillStyle='#11181e';ctx.fillRect(cx-labelW/2,labelY+5,labelW,5);ctx.fillStyle=hp<=30?'#f34d58':hp<=60?'#e5bc53':'#75c993';ctx.fillRect(cx-labelW/2,labelY+5,labelW*hp/100,5);ctx.fillStyle='#fff';ctx.font='bold 8px sans-serif';ctx.fillText(hp+'%',cx,labelY+15);ctx.restore();}
 }
 
-function drawItemBox(b){if(b.y<-35||b.y>H+35)return;x.save();x.translate(b.x,b.y);x.rotate(Math.sin(b.spin)*.08);x.shadowColor='#ffb53b';x.shadowBlur=8;const g=x.createLinearGradient(-17,-17,17,17);g.addColorStop(0,'#ffe39b');g.addColorStop(.55,'#edaa2c');g.addColorStop(1,'#805721');x.fillStyle=g;roundedRect(x,-17,-17,34,34,4);x.fill();x.shadowBlur=0;x.strokeStyle='#fbe7b8';x.lineWidth=1.2;x.stroke();x.fillStyle='#2b2418';x.font='bold 24px sans-serif';x.textAlign='center';x.textBaseline='middle';x.fillText('?',0,1);x.restore();}
-function drawTruck(){if(!truck)return;x.save();x.translate(truck.x,truck.y);x.rotate(truck.angle);const w=truck.w,h=truck.h;const g=x.createLinearGradient(-w/2,0,w/2,0);g.addColorStop(0,'#444a4c');g.addColorStop(.25,'#adb3b4');g.addColorStop(.8,'#d3d6d5');g.addColorStop(1,'#6d7478');x.shadowColor='#0008';x.shadowBlur=8;x.shadowOffsetY=7;x.fillStyle=g;roundedRect(x,-w*.42,-h*.12,w*.84,h*.59,4);x.fill();x.shadowBlur=0;x.shadowOffsetY=0;for(let side of [-1,1])for(let yy of [-.31,.19,.35]){x.fillStyle='#111418';roundedRect(x,side*w*.43-6,h*yy,12,22,2);x.fill();}x.fillStyle='#b42a33';roundedRect(x,-w*.41,-h*.48,w*.82,h*.34,7);x.fill();x.fillStyle='#344c58';roundedRect(x,-w*.33,-h*.43,w*.66,h*.09,3);x.fill();x.fillStyle='#eee9d2';x.fillRect(-w*.35,-h*.47,w*.14,4);x.fillRect(w*.21,-h*.47,w*.14,4);for(let i=0;i<8;i++){x.fillStyle=i%2?'#7b8284':'#b5b9b8';x.fillRect(-w*.38,h*.01+i*h*.052,w*.76,2);}x.fillStyle='#a5292c';x.fillRect(-w*.35,h*.43,w*.14,5);x.fillRect(w*.21,h*.43,w*.14,5);x.restore();}
+function drawItemBox(b){if(b.y<-35||b.y>H+35)return;x.save();x.translate(b.x,b.y);x.rotate(Math.sin(b.spin)*.08);x.shadowColor='#ffb53b';x.shadowBlur=0;const g=x.createLinearGradient(-17,-17,17,17);g.addColorStop(0,'#ffe39b');g.addColorStop(.55,'#edaa2c');g.addColorStop(1,'#805721');x.fillStyle=g;roundedRect(x,-17,-17,34,34,4);x.fill();x.shadowBlur=0;x.strokeStyle='#fbe7b8';x.lineWidth=1.2;x.stroke();x.fillStyle='#2b2418';x.font='bold 24px sans-serif';x.textAlign='center';x.textBaseline='middle';x.fillText('?',0,1);x.restore();}
+function drawTruck(){if(!truck)return;x.save();x.translate(truck.x,truck.y);x.rotate(truck.angle);const w=truck.w,h=truck.h;const g=x.createLinearGradient(-w/2,0,w/2,0);g.addColorStop(0,'#444a4c');g.addColorStop(.25,'#adb3b4');g.addColorStop(.8,'#d3d6d5');g.addColorStop(1,'#6d7478');x.shadowColor='#0008';x.shadowBlur=0;x.shadowOffsetY=7;x.fillStyle=g;roundedRect(x,-w*.42,-h*.12,w*.84,h*.59,4);x.fill();x.shadowBlur=0;x.shadowOffsetY=0;for(let side of [-1,1])for(let yy of [-.31,.19,.35]){x.fillStyle='#111418';roundedRect(x,side*w*.43-6,h*yy,12,22,2);x.fill();}x.fillStyle='#b42a33';roundedRect(x,-w*.41,-h*.48,w*.82,h*.34,7);x.fill();x.fillStyle='#344c58';roundedRect(x,-w*.33,-h*.43,w*.66,h*.09,3);x.fill();x.fillStyle='#eee9d2';x.fillRect(-w*.35,-h*.47,w*.14,4);x.fillRect(w*.21,-h*.47,w*.14,4);for(let i=0;i<8;i++){x.fillStyle=i%2?'#7b8284':'#b5b9b8';x.fillRect(-w*.38,h*.01+i*h*.052,w*.76,2);}x.fillStyle='#a5292c';x.fillRect(-w*.35,h*.43,w*.14,5);x.fillRect(w*.21,h*.43,w*.14,5);x.restore();}
 function drawAura(car){
- if(car.giant>0){x.save();const pulse=.65+.35*Math.sin(t*13);x.globalAlpha=.45+.2*pulse;x.strokeStyle='#ff354f';x.lineWidth=6;x.shadowColor='#ff243f';x.shadowBlur=22;x.beginPath();x.ellipse(car.x,car.y,car.w*1.08,car.h*.82,0,0,Math.PI*2);x.stroke();x.restore()}
+ if(car.giant>0){x.save();const pulse=.65+.35*Math.sin(t*13);x.globalAlpha=.45+.2*pulse;x.strokeStyle='#ff354f';x.lineWidth=6;x.shadowColor='#ff243f';x.shadowBlur=0;x.beginPath();x.ellipse(car.x,car.y,car.w*1.08,car.h*.82,0,0,Math.PI*2);x.stroke();x.restore()}
  if(car.shield>0){x.save();x.strokeStyle='#56c7ff';x.lineWidth=4;x.globalAlpha=.8;x.beginPath();x.ellipse(car.x,car.y,car.w*.72,car.h*.62,0,0,Math.PI*2);x.stroke();x.restore()}
  if(car.type==='rival'&&car.boostTime>0){
    x.save();
@@ -424,7 +458,21 @@ function drawAura(car){
 function draw(){x.save();if(shake)x.translate((Math.random()-.5)*shake,(Math.random()-.5)*shake);roadPerspective();const all=standings();itemBoxes.forEach(drawItemBox);
  const visible=activeCars().filter(n=>n.y>-180&&n.y<H+150).sort((a,b)=>a.y-b.y);for(const n of visible){const p=n===player,rank=all.indexOf(n)+1,z=n.giant>0?1.5:1;const crashAngle=p&&player.crashSpin>0?Math.sin(t*22)*.34*(player.crashSpin/1.15):0;const tilt=p?crashAngle:(n.lane-(n.visualLane??n.lane))*.12;drawFormula(x,n.x,n.y,n.w*z,n.h*z,n.color||'#dce1e5',p,tilt,rank,n.type!=='traffic',n.durability);drawAura(n);}
  drawTruck();if(boost>0||player.itemSpeed>0||player.giant>0){x.save();const flame=x.createLinearGradient(player.x,player.y+player.h*.45,player.x,player.y+player.h*.9+24);flame.addColorStop(0,'#eaffff');flame.addColorStop(.25,boost?'#a9d5ff':'#ffc06d');flame.addColorStop(1,'rgba(120,150,255,0)');x.fillStyle=flame;for(let i=-1;i<=1;i++){x.beginPath();x.moveTo(player.x+i*4-2,player.y+player.h*.47);x.lineTo(player.x+i*4+2,player.y+player.h*.47);x.lineTo(player.x+i*4,player.y+player.h*.8+Math.random()*12);x.closePath();x.fill();}x.restore();}if(crashFlash>0){x.save();x.globalAlpha=Math.min(.30,crashFlash*.65);x.fillStyle='#ff2a2a';x.fillRect(0,0,W,H);x.restore();}x.restore();}
-function loop(now){if(!running)return;const dt=Math.min(.035,(now-last)/1000);last=now;update(dt);draw();if(running)requestAnimationFrame(loop)}
+function loop(now){
+ if(!running)return;
+ const elapsed=Math.max(0,(now-last)/1000);last=now;
+ if(document.hidden){accumulator=0;requestAnimationFrame(loop);return;}
+ // Fixed 60 Hz simulation: even 10 FPS executes six small physics steps per frame.
+ // Long interruptions are capped (background resume does not teleport the cars).
+ accumulator+=Math.min(elapsed,.5);
+ while(accumulator+1e-9>=STEP&&running){update(STEP);accumulator-=STEP;}
+ updateHud();
+ if(running&&elapsed>0&&elapsed<.5){frameAverage=frameAverage*.94+elapsed*1000*.06;qualityCheck+=elapsed;
+   if(qualityCheck>=1.5){qualityCheck=0;if(frameAverage>36&&qualityScale>.65){qualityScale=Math.max(.65,qualityScale-.2);configureCanvas();frameAverage=25;lastDraw=0;}}}
+ if(now-lastDraw>=15||!running){draw();lastDraw=now;}
+ if(running)requestAnimationFrame(loop);
+}
+document.addEventListener('visibilitychange',()=>{last=performance.now();accumulator=0;});
 function drawHero(){const cw=330,ch=190;hx.clearRect(0,0,cw,ch);const g=hx.createRadialGradient(cw/2,100,10,cw/2,100,150);g.addColorStop(0,'#ff2d8242');g.addColorStop(.55,'#18203355');g.addColorStop(1,'transparent');hx.fillStyle=g;hx.fillRect(0,0,cw,ch);for(let i=0;i<8;i++){hx.strokeStyle=`rgba(255,45,130,${.03+i*.006})`;hx.beginPath();hx.moveTo(cw/2-120+i*30,170);hx.lineTo(cw/2-45+i*10,20);hx.stroke()}drawFormula(hx,cw/2,97,82,164,'#fff',true,-.16,1,false,null)}
 reset();draw();
 })();
