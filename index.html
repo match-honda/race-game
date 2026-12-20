@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
 <meta name="theme-color" content="#101820">
-<title>FORMULA CAR RACING · FUJI STEERING</title>
+<title>FORMULA CAR RACING · FUJI STEERING V2</title>
 <style>
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent;user-select:none;-webkit-user-select:none}
 html,body{margin:0;width:100%;height:100%;overflow:hidden;background:#05070b;touch-action:none;font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif}
@@ -45,6 +45,17 @@ canvas{position:absolute;inset:0;width:100%;height:100%;display:block}
 .controls #boost{height:72px;font-size:clamp(12px,3.7vw,16px);padding:4px 8px;line-height:1.25;}
 @media(max-height:740px){.steering{height:96px}.controls #boost{height:60px}}
 @media(orientation:landscape) and (max-height:540px){.controls{left:22%;right:22%;bottom:4px;gap:8px}.steering{height:70px}.controls #boost{height:44px}.steer-label{font-size:8px}}
+/* V2: keep controls clear of Safari's lower edge and center the steering wheel. */
+html,body{overscroll-behavior:none;overflow:hidden;-webkit-overflow-scrolling:auto}
+body{position:fixed;inset:0;width:100%;height:100%}
+#app{top:0;bottom:auto;height:100%;height:100svh;overscroll-behavior:none;touch-action:none}
+.controls{left:8px;right:8px;bottom:calc(64px + env(safe-area-inset-bottom,0px));bottom:calc(clamp(64px,10svh,92px) + env(safe-area-inset-bottom,0px));grid-template-columns:minmax(0,1fr) clamp(124px,45vw,186px) minmax(0,1fr);gap:6px;max-width:520px;touch-action:none;overscroll-behavior:none}
+.steering{grid-column:2;grid-row:1;height:112px;min-width:0;touch-action:none;-webkit-touch-callout:none}
+.steering svg{max-width:186px}
+.controls #boost{grid-column:3;grid-row:1;justify-self:center;width:100%;max-width:100px;height:60px;font-size:clamp(10px,3.2vw,13px);padding:4px 3px;overflow-wrap:anywhere;touch-action:none;-webkit-touch-callout:none}
+@media(max-height:740px){.steering{height:96px}.controls #boost{height:54px}}
+@media(max-height:610px){.controls{bottom:calc(54px + env(safe-area-inset-bottom,0px))}.steering{height:86px}.controls #boost{height:48px}}
+@media(orientation:landscape) and (max-height:540px){.controls{left:8px;right:8px;bottom:calc(35px + env(safe-area-inset-bottom,0px));grid-template-columns:minmax(0,1fr) 142px minmax(0,1fr)}.steering{height:66px}.controls #boost{height:42px;max-width:90px}}
 </style>
 </head>
 <body>
@@ -82,12 +93,12 @@ canvas{position:absolute;inset:0;width:100%;height:100%;display:block}
   <path d="M103 88L110 82L117 88L110 94Z" fill="#e9edf1"/><path d="M109 84V92" stroke="#d52d4d" stroke-width="1.6"/>
   <path d="M40 57L31 64L40 71M180 57L189 64L180 71" stroke="#ecf0f4" stroke-width="2.6" fill="none" stroke-linecap="round" stroke-linejoin="round"/>
  </svg><span class="steer-label">STEERING · 左右に回す</span></div>
- <button id="boost">⚡ オーバーテイクモード</button>
+ <button id="boost" aria-label="オーバーテイクモード">⚡ ブースト</button>
 </div>
 <div id="start" class="start">
  <div class="startCard">
   <div class="logo"><span>FORMULA CAR</span><br>RACING</div>
-  <div class="sub">FUJI STEERING EDITION · 4.563 KM</div>
+  <div class="sub">FUJI STEERING V2 · 4.563 KM</div>
   <canvas id="hero" class="heroCar"></canvas>
   <div class="difficulty">
    <label for="levelSelect">難易度</label>
@@ -146,7 +157,8 @@ for(let lv=1;lv<=20;lv++){
  };
 }
 function configureCanvas(){dpr=Math.min(qualityScale,devicePixelRatio||1);c.width=Math.max(1,Math.round(W*dpr));c.height=Math.max(1,Math.round(H*dpr));x.setTransform(c.width/W,0,0,c.height/H,0,0);trackCache=null;}
-function resize(){W=Math.max(1,app.clientWidth);H=Math.max(1,app.clientHeight);configureCanvas();const hdpr=Math.min(1.5,devicePixelRatio||1);hero.width=Math.round(330*hdpr);hero.height=Math.round(190*hdpr);hx.setTransform(hdpr,0,0,hdpr,0,0);drawHero();player.y=Math.max(H*.56,H-170);if(rivals.length){activeCars().forEach(syncCar);draw()}}
+let playerAnchorY=0;
+function resize(){const width=Math.max(1,app.clientWidth),height=Math.max(1,app.clientHeight);const controlsTop=document.querySelector('.controls').offsetTop;playerAnchorY=Math.max(height*.43,controlsTop-(height<540&&width>height?50:70));if(width===W&&height===H&&player.y===playerAnchorY&&c.width>300)return;W=width;H=height;configureCanvas();const hdpr=Math.min(1.5,devicePixelRatio||1);hero.width=Math.round(330*hdpr);hero.height=Math.round(190*hdpr);hx.setTransform(hdpr,0,0,hdpr,0,0);drawHero();player.y=playerAnchorY;if(rivals.length){activeCars().forEach(syncCar);draw()}}
 addEventListener('resize',resize);resize();
 function roadGeom(y){const topY=88,bottomY=H,tt=Math.max(0,Math.min(1,(y-topY)/(bottomY-topY))),e=tt*tt*(3-2*tt);return{cx:W/2,w:W*(.42+e*.48),p:e,topY}}
 function laneX(l,y=H*.6){const g=roadGeom(y);return g.cx-g.w/2+(l+.5)*(g.w/lanes)}
@@ -165,7 +177,7 @@ function updateHud(force=false){
  setText(conditionValue,player.durability+'%');conditionValue.style.color=player.durability<=30?'#ff6372':player.durability<=60?'#f7ca65':'#8cf0ae';setText(scoreEl,Math.floor(score));setText(speedValue,Math.round(player.speed*KMH_PER_UNIT));setText(wheelSpeed,Math.round(player.speed*KMH_PER_UNIT));speedMeter.classList.toggle('draft',displayedDraft);
  const active=boost>0,cooling=!active&&boostCooldown>0;
  setText(energyEl,active?Math.ceil(boost)+'秒':cooling?Math.ceil(boostCooldown)+'秒':'READY');
- setText(boostButton,active?'⚡ モード中 '+Math.ceil(boost):cooling?'再使用 '+Math.ceil(boostCooldown):'⚡ オーバーテイクモード');boostButton.classList.toggle('cooldown',cooling);
+ setText(boostButton,active?'⚡ '+Math.ceil(boost)+'秒':cooling?'再使用 '+Math.ceil(boostCooldown)+'秒':'⚡ ブースト');boostButton.classList.toggle('cooldown',cooling);
  bar.style.width='100%';bar.style.transform='scaleX('+Math.max(0,Math.min(1,remainingMeters()/COURSE_METERS))+')';
 }
 function show(s){notice.textContent=s;notice.classList.add('show');clearTimeout(show.tm);show.tm=setTimeout(()=>notice.classList.remove('show'),1100)}
@@ -227,14 +239,17 @@ function paintWheel(value){const angle=Math.max(-29,Math.min(29,value));steering
 function releaseWheel(){const id=wheelPointer;wheelPointer=null;wheelDir=0;wheelRepeat=0;wheelDragged=false;steering.classList.remove('held');paintWheel(0);if(id!==null&&steering.hasPointerCapture(id))steering.releasePointerCapture(id);}
 function attemptSteer(dir){if(!dir||!running)return;move(dir);wheelRepeat=.20;}
 function updateSteering(dt){if(wheelPointer===null||wheelDir===0)return;wheelRepeat-=dt;if(wheelRepeat<=0)attemptSteer(wheelDir);}
-steering.addEventListener('pointerdown',e=>{if(!running||wheelPointer!==null||(e.pointerType==='mouse'&&e.button!==0))return;e.preventDefault();wheelPointer=e.pointerId;wheelStartX=e.clientX;wheelStartY=e.clientY;const r=steering.getBoundingClientRect();wheelGrip=Math.max(-1,Math.min(1,(e.clientX-(r.left+r.width/2))/(Math.min(r.width,206)*.38)));wheelDragged=false;wheelDir=0;wheelRepeat=0;steering.classList.add('held');steering.setPointerCapture(e.pointerId);},{passive:false});
-steering.addEventListener('pointermove',e=>{if(e.pointerId!==wheelPointer)return;e.preventDefault();const dx=e.clientX-wheelStartX,dy=e.clientY-wheelStartY;const value=dx+dy*wheelGrip*.85;const scale=Math.min(steering.clientWidth,206);const threshold=Math.max(8,scale*.055);const dir=Math.abs(value)>threshold?Math.sign(value):0;if(Math.hypot(dx,dy)>threshold)wheelDragged=true;paintWheel(value/Math.max(24,scale*.16)*29);if(dir!==wheelDir){wheelDir=dir;if(dir){wheelDragged=true;attemptSteer(dir);}else wheelRepeat=0;}},{passive:false});
+steering.addEventListener('pointerdown',e=>{if(!running||wheelPointer!==null||(e.pointerType==='mouse'&&e.button!==0))return;e.preventDefault();wheelPointer=e.pointerId;wheelStartX=e.clientX;wheelStartY=e.clientY;const r=steering.getBoundingClientRect();wheelGrip=Math.max(-1,Math.min(1,(e.clientX-(r.left+r.width/2))/(Math.min(r.width,186)*.38)));wheelDragged=false;wheelDir=0;wheelRepeat=0;steering.classList.add('held');steering.setPointerCapture(e.pointerId);},{passive:false});
+steering.addEventListener('pointermove',e=>{if(e.pointerId!==wheelPointer)return;e.preventDefault();const dx=e.clientX-wheelStartX,dy=e.clientY-wheelStartY;const value=dx+dy*wheelGrip*.85;const scale=Math.min(steering.clientWidth,186);const threshold=Math.max(8,scale*.055);const dir=Math.abs(value)>threshold?Math.sign(value):0;if(Math.hypot(dx,dy)>threshold)wheelDragged=true;paintWheel(value/Math.max(24,scale*.16)*29);if(dir!==wheelDir){wheelDir=dir;if(dir){wheelDragged=true;attemptSteer(dir);}else wheelRepeat=0;}},{passive:false});
 steering.addEventListener('pointerup',e=>{if(e.pointerId!==wheelPointer)return;e.preventDefault();if(!wheelDragged&&Math.abs(wheelGrip)>.24)attemptSteer(Math.sign(wheelGrip));releaseWheel();},{passive:false});
 steering.addEventListener('pointercancel',e=>{if(e.pointerId===wheelPointer)releaseWheel();});
 steering.addEventListener('lostpointercapture',e=>{if(e.pointerId===wheelPointer)releaseWheel();});
 window.addEventListener('blur',releaseWheel);
 bind('boost',useBoost);document.getElementById('startBtn').onclick=start;document.getElementById('retry').onclick=()=>{document.getElementById('result').classList.add('hidden');document.getElementById('start').classList.remove('hidden')};
-document.addEventListener('gesturestart',e=>e.preventDefault());let lt=0;document.addEventListener('touchend',e=>{const n=Date.now();if(n-lt<300)e.preventDefault();lt=n},{passive:false});
+// Prevent viewport scrolling/zooming while driving, including older mobile Safari.
+// Leave menu interactions unaffected when not racing.
+document.addEventListener('touchmove',e=>{if(running&&e.cancelable)e.preventDefault();},{passive:false,capture:true});
+for(const event of ['gesturestart','gesturechange'])document.addEventListener(event,e=>{if(running&&e.cancelable)e.preventDefault();},{passive:false});
 function spawnTruck(){truck={lane:Math.floor(Math.random()*lanes),y:-210,w:92,h:180,angle:(Math.random()-.5)*.75,spin:(Math.random()>.5?1:-1)*.95};show('🚛 回転暴走トラック!!')}
 function hit(a,b){return Math.abs(a.x-b.x)<(a.w+b.w)*.34&&Math.abs(a.y-b.y)<(a.h+b.h)*.34}
 function findSafeLane(car,allCars){
@@ -378,7 +393,7 @@ function update(dt){
    if(n.y>H+150){n.progress=player.progress+(380+Math.random()*380);n.durability=100;n.prevProgress=n.progress;n.lane=Math.floor(Math.random()*lanes);n.visualLane=n.lane;n.speed=cfg.trafficSpeed[0]+Math.random()*(cfg.trafficSpeed[1]-cfg.trafficSpeed[0]);n.y=screenY(n.progress)}
    if(Math.random()<.0012*difficulty)n.lane=findSafeLane(n,[player,...allNPC]);updateLanePosition(n,dt);
  });
- player.y=Math.max(H*.56,H-170);updateLanePosition(player,dt);
+ player.y=playerAnchorY;updateLanePosition(player,dt);
  resolveCarOverlaps([player,...allNPC]);
  [player,...allNPC].forEach(car=>{if(car!==player)car.y=screenY(car.progress);updateLanePosition(car,dt)});
  nextBox-=dt;if(nextBox<=0){spawnItemBox();nextBox=4.5+Math.random()*3.5}
